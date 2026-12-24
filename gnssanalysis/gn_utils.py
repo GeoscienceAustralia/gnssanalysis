@@ -1295,7 +1295,7 @@ class UnitTestBaseliner:
         pickled_list_sha256 = sha256(pickled_list)
 
         if pickled_list_sha256 != expected_pickled_list_sha256:
-            _logging.debug(
+            _logging.info(
                 f"Hashes did not match for '{pickled_list_path}'. Expected: {expected_pickled_list_sha256} Actual: {pickled_list_sha256}"
             )
             # Load old DataFrames / other objects (pickled list)...
