@@ -1308,7 +1308,8 @@ class UnitTestBaseliner:
                 raise ValueError(
                     "Cannot load baselined DataFrames / objects from pickle for analysis as unpickling is "
                     "off (default for security). Temporarily set UnitTestBaseliner.enable_unpickling = True to "
-                    "allow deserialisation of old DFs / objects from disk."
+                    "allow deserialisation of old DFs / objects from disk. "
+                    f"Note: path with non-matching hash value was: '{pickled_list_path}'"
                 )
             warnings.warn(
                 "Unpickling object list from unittest baseline, to create diff with current results. This may "
