@@ -11,7 +11,7 @@ import warnings
 import click as _click
 
 from pandas import DataFrame
-from typing import Literal, Optional, Union
+from typing import Literal, Optional
 
 from gnssanalysis.enum_meta_properties import EnumMetaProperties
 
@@ -113,7 +113,7 @@ def get_filetype(path):
     return suffix
 
 
-def configure_logging(verbose: bool, output_logger: bool = False) -> Union[_logging.Logger, None]:
+def configure_logging(verbose: bool, output_logger: bool = False) -> _logging.Logger | None:
     """Configure the logger object with the level of verbosity requested and output if desired
 
     :param bool verbose: Verbosity of logger object to use for encoding logging strings, True: DEBUG, False: INFO
@@ -1295,7 +1295,7 @@ class UnitTestBaseliner:
         pickled_list_sha256 = sha256(pickled_list)
 
         if pickled_list_sha256 != expected_pickled_list_sha256:
-            _logging.debug(
+            _logging.info(
                 f"Hashes did not match for '{pickled_list_path}'. Expected: {expected_pickled_list_sha256} Actual: {pickled_list_sha256}"
             )
             # Load old DataFrames / other objects (pickled list)...
@@ -1308,7 +1308,8 @@ class UnitTestBaseliner:
                 raise ValueError(
                     "Cannot load baselined DataFrames / objects from pickle for analysis as unpickling is "
                     "off (default for security). Temporarily set UnitTestBaseliner.enable_unpickling = True to "
-                    "allow deserialisation of old DFs / objects from disk."
+                    "allow deserialisation of old DFs / objects from disk. "
+                    f"Note: path with non-matching hash value was: '{pickled_list_path}'"
                 )
             warnings.warn(
                 "Unpickling object list from unittest baseline, to create diff with current results. This may "
