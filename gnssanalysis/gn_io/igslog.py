@@ -791,7 +791,7 @@ def write_meta_gather_master(
             + "+FILE/REFERENCE\n"
             + "DESCRIPTION        merged metadata\n"
             + "OUTPUT             historical sinex header file\n"
-            + "CONTACT            bogdan.matviichuk@ga.gov.au\n"
+            + "CONTACT            GNSSAnalysis@ga.gov.au\n"
             + "SOFTWARE           LOG2SNX v0.1.2\n"
             + "HARDWARE           AWS\n"
             + "INPUT              igs ftp site logs\n"
