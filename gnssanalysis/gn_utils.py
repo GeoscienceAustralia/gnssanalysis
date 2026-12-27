@@ -621,6 +621,11 @@ def trace2mongo(trace_paths, db_name):
     show_default=True,
 )
 @_click.option(
+    "--keep-partial-sats",
+    is_flag=True,
+    help="Compare valid positions of incomplete satellites. Requires at least two common epochs per satellite.",
+)
+@_click.option(
     "-h",
     "--hlm_mode",
     type=_click.Choice(["ECF", "ECI"], case_sensitive=False),
@@ -680,10 +685,13 @@ def orbq(
     header,
     index,
     reject_re,
+    keep_partial_sats=False,
 ):
     """
     A simple utility to assess pairs of sp3 files
     """
+    import numpy as np
+
     from gnssanalysis import gn_io, gn_aux, gn_diffaux
 
     logger = configure_logging(verbose=True, output_logger=True)
@@ -697,11 +705,21 @@ def orbq(
         reject_mask = sp3_b.index.get_level_values(1).str.match(reject_re)
         sp3_b = sp3_b[~reject_mask]
 
-    rac = gn_io.sp3.diff_sp3_rac(
-        gn_aux.rm_duplicates_df(sp3_a.iloc[:, :3], rm_nan_level=1),
-        gn_aux.rm_duplicates_df(sp3_b.iloc[:, :3], rm_nan_level=1),
-        hlm_mode=hlm_mode,
-    )
+    rm_nan_level = None if keep_partial_sats else 1
+    sp3_a = gn_aux.rm_duplicates_df(sp3_a.iloc[:, :3], rm_nan_level=rm_nan_level)
+    sp3_b = gn_aux.rm_duplicates_df(sp3_b.iloc[:, :3], rm_nan_level=rm_nan_level)
+    if keep_partial_sats:
+        # Use the same position pairs for Helmert fitting, velocity estimation and RMS.
+        sp3_a, sp3_b = sp3_a.align(sp3_b, join="inner", axis=0)
+        valid = np.isfinite(sp3_a).all(axis=1) & np.isfinite(sp3_b).all(axis=1)
+        # An all-zero position is unusable even when --nodata-to-nan is disabled.
+        valid &= sp3_a.ne(0).any(axis=1) & sp3_b.ne(0).any(axis=1)
+        usable = valid & (valid.groupby(level="PRN").transform("sum") >= 2)
+        if not usable.any():
+            raise _click.ClickException("Each satellite needs valid positions for at least two common epochs.")
+        sp3_a, sp3_b = sp3_a[usable], sp3_b[usable]
+
+    rac = gn_io.sp3.diff_sp3_rac(sp3_a, sp3_b, hlm_mode=hlm_mode)
 
     rms_df = gn_diffaux.rac_df_to_rms_df(rac)
 

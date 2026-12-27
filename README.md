@@ -78,6 +78,11 @@ How to use:
 ```bash
 orbq -i IGS2R03FIN_20191990000_01D_05M_ORB.SP3 TUG0R03FIN_20191990000_01D_05M_ORB.SP3
 ```
+By default, `orbq` drops a satellite if its orbit is incomplete in either file.
+Add `--keep-partial-sats` to compare only epochs with valid positions in both files
+for each satellite. Velocity estimation needs at least two such epochs per satellite.
+Missing clock values do not exclude valid positions.
+
 Result:
 ```
 PRN     R_RMS   A_RMS   C_RMS   dX_RMS  dY_RMS  dZ_RMS  1D_MEAN 3D_RMS

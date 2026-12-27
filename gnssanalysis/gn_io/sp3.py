@@ -1370,6 +1370,12 @@ def getVelSpline(sp3Df: _pd.DataFrame) -> _pd.DataFrame:
               is more forgiving, but accuracy of results, particulary in the presence of NaNs, has not been assessed.
     :note :The velocity is returned in the same units as the input DataFrame, e.g. km/s (needs to be x10000 to be in cm as per sp3 standard).
     """
+    if sp3Df.index.nlevels == 2 and len(sp3Df) != _np.prod(sp3Df.index.remove_unused_levels().levshape):
+        # Unstacking satellites with different epoch sets introduces NaNs. Fit each
+        # on its own time grid, then restore the row order used by the RAC rotation.
+        by_sat = [getVelSpline(sat) for _, sat in sp3Df.groupby(level=1, observed=True)]
+        return _pd.concat(by_sat).reindex(sp3Df.index)
+
     sp3dfECI = sp3Df.EST.unstack(1)[["X", "Y", "Z"]]  # _ecef2eci(sp3df)
     datetime = sp3dfECI.index.get_level_values("J2000").values
     spline = _interpolate.CubicSpline(datetime, sp3dfECI.values)
@@ -1960,7 +1966,9 @@ def sp3_hlm_trans(a: _pd.DataFrame, b: _pd.DataFrame, epochwise: bool = False) -
     else:
         b.iloc[:, :3], hlm = hlm_trans(a.EST[["X", "Y", "Z"]].values, b.EST[["X", "Y", "Z"]].values)
 
-    b.attrs["HEADER"].HEAD.ORB_TYPE = "HLM"  # Update b's header to reflect Helmert transformation has been applied
+    # The ECI position frame used by orbq has no SP3 header.
+    if "HEADER" in b.attrs:
+        b.attrs["HEADER"].HEAD.ORB_TYPE = "HLM"
     return b, hlm
 
 
