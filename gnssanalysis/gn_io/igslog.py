@@ -2,6 +2,7 @@
 
 import logging
 import glob as _glob
+import ntpath as _ntpath
 import re as _re
 from multiprocessing import Pool as _Pool
 from typing import Optional, Union
@@ -110,7 +111,7 @@ _REGEX_ANT = _re.compile(
     _re.IGNORECASE | _re.VERBOSE,
 )
 
-_REGEX_LOGNAME = r"(?:.*\/)(\w{4})(?:\w+_(\d{8})|_(\d{8})\-?\w?|(\d{8})|_.*|\d+|)"
+_REGEX_LOGNAME = r"^(\w{4})(?:\w+_(\d{8})|_(\d{8})\-?\w?|(\d{8})|_.*|\d+|)"
 
 
 class LogVersionError(Exception):
@@ -144,7 +145,8 @@ def find_recent_logs(
         logging.error(f"No recent IGS site logs matched glob: '{logs_glob_path}'")
     paths = _pd.Series(glob_results, name="PATH")
 
-    logs_df = paths.str.extract(expand=True, pat=_REGEX_LOGNAME)
+    # ntpath handles both separators, including mixed paths returned by glob on Windows.
+    logs_df = paths.map(_ntpath.basename).str.extract(expand=True, pat=_REGEX_LOGNAME)
     logs_df = _pd.concat([logs_df[0].str.upper(), logs_df.iloc[:, 1:].astype(float).sum(axis=1), paths], axis=1)
     logs_df.columns = ["CODE", "DATE", "PATH"]
     logs_df = logs_df[~logs_df.CODE.isna()].sort_values(["CODE", "DATE"])
@@ -161,7 +163,8 @@ def find_recent_logs(
                 if raise_if_no_rnx:
                     raise ValueError(f"No RNX files found using glob: '{rnx_glob_path}'")
                 logger.error(f"No RNX files found using glob: '{rnx_glob_path}'")
-            rnx_stations = _pd.Series(rnx_files).str.extract(r"(\w{4})[^\/]+$", expand=False).to_list()
+            rnx_names = _pd.Series(rnx_files).map(_ntpath.basename)
+            rnx_stations = rnx_names.str.extract(r"^(\w{4}).+$", expand=False).str.upper().to_list()
         return recent_logs_df[recent_logs_df.CODE.isin(rnx_stations).values]
     return recent_logs_df
 

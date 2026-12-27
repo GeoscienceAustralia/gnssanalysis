@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch
+
 from pyfakefs.fake_filesystem_unittest import TestCase
 
 from gnssanalysis.gn_io import igslog
@@ -13,6 +15,25 @@ class TestRegex(unittest.TestCase):
     """
     Test the various regex expressions used in the parsing of IGS log files
     """
+
+    def test_find_recent_logs_uses_filenames(self):
+        logs = [
+            "/data/logs/abmf_20241001.log",
+            r"C:\logs\abmf00glp_20250102.log",
+            r"/data/logs\aggo_20250103.log",
+            "auck_20250104.log",
+        ]
+        with patch.object(igslog._glob, "glob", return_value=logs):
+            result = igslog.find_recent_logs("*.log")
+        self.assertEqual(result.CODE.tolist(), ["ABMF", "AGGO", "AUCK"])
+        self.assertEqual(result.DATE.tolist(), [20250102, 20250103, 20250104])
+        self.assertEqual(result.PATH.tolist(), logs[1:])
+
+        # Select stations from the RINEX filenames even when the directory looks like a site code.
+        rinex = [r"C:\AUCK\abmf0010.25o", "/obs/AGGO00ARG_R_20250030000_01D_30S_MO.rnx"]
+        with patch.object(igslog._glob, "glob", side_effect=[logs, rinex]):
+            selected = igslog.find_recent_logs("*.log", rnx_glob_path="obs/*")
+        self.assertEqual(selected.CODE.tolist(), ["ABMF", "AGGO"])
 
     def test_determine_log_version(self):
         # Ensure version 1 and 2 strings are produced as expected
