@@ -1,5 +1,9 @@
 from datetime import timedelta
+from io import StringIO
 import unittest
+from unittest.mock import patch
+
+from click.testing import CliRunner
 from pyfakefs.fake_filesystem_unittest import TestCase
 
 import numpy as np
@@ -8,7 +12,7 @@ import pandas as pd
 from gnssanalysis.filenames import convert_nominal_span, determine_properties_from_filename
 import gnssanalysis.gn_io.sp3 as sp3
 
-from gnssanalysis.gn_utils import STRICT_OFF, STRICT_RAISE, STRICT_WARN, trim_line_ends
+from gnssanalysis.gn_utils import STRICT_OFF, STRICT_RAISE, STRICT_WARN, orbq, trim_line_ends
 from test_datasets.sp3_test_data import (
     fake_header_version_a,
     fake_header_version_b,
@@ -1034,6 +1038,46 @@ SP3 comment reflow test. This should not break words if possible."""
             }
         )
         self.assertTrue(sp3_df.equals(expected_result))
+
+    def test_orbq_keep_partial_sats(self):
+        baseline = sp3.read_sp3(offline_sat_test_data, strict_mode=STRICT_OFF)
+        test = baseline.copy()
+        first, middle, last = baseline.index.get_level_values("J2000").unique()
+        test.loc[(middle, "G02"), ("EST", "Y")] = np.nan
+        test.loc[(last, "G02"), ("EST", "X")] += 0.005  # 5 m at one of two common epochs
+        test.loc[(first, "G03"), ("EST", "CLK")] = np.nan  # Clock gaps do not affect an orbit comparison
+
+        def compare(a, b, *options):
+            with patch.object(sp3, "read_sp3", side_effect=[a, b]):
+                result = CliRunner().invoke(orbq, ["-i", "a", "b", "--constellation", "false", *options])
+            self.assertEqual(result.exit_code, 0, result.exception)
+            return pd.read_csv(StringIO(result.stdout), sep="\t", index_col="PRN")
+
+        complete = compare(baseline, test)
+        self.assertEqual(list(complete.index), ["G03"])
+        for a, b in [(baseline, test), (test, baseline)]:
+            partial = compare(a, b, "--keep-partial-sats")
+            self.assertEqual(list(partial.index), ["G02", "G03"])  # G19 has just one usable epoch
+            self.assertAlmostEqual(partial.loc["G02", "3D_RMS"], 5 / np.sqrt(2), places=5)
+            self.assertTrue(np.isfinite(partial[["R_RMS", "A_RMS", "C_RMS"]]).all().all())
+            pd.testing.assert_frame_equal(partial.loc[["G03"]], complete)
+
+    def test_partial_orbit_eci_alignment(self):
+        # ECI conversion returns a position frame without an SP3 header.
+        positions = sp3.read_sp3(offline_sat_test_data, strict_mode=STRICT_OFF).iloc[:, :3]
+        positions = positions.drop("G19", level="PRN")
+        middle = positions.index.get_level_values("J2000").unique()[1]
+        sparse = positions.drop((middle, "G02"))
+        result = sp3.diff_sp3_rac(positions, sparse, hlm_mode="ECI")
+        pd.testing.assert_index_equal(result.index, sparse.index)
+        np.testing.assert_allclose(result.values, 0, atol=1e-9)
+
+    def test_orbq_no_usable_pairs(self):
+        data = sp3.read_sp3(offline_sat_test_data, strict_mode=STRICT_OFF)
+        with patch.object(sp3, "read_sp3", return_value=data):
+            result = CliRunner().invoke(orbq, ["-i", "a", "b", "--keep-partial-sats", "--reject", "G0[23]"])
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn("at least two common epochs", result.output)
 
     def test_velinterpolation(self):
         """
